@@ -467,23 +467,49 @@ ipcMain.handle('db:bills:update', (_, id: string, updates: Partial<Bill>) => {
   if (index > -1) {
     const oldBill = db.bills[index];
     
-    if (oldBill.isPaid && oldBill.paidTransactionId && 
-        (updates.amount !== undefined || updates.accountId !== undefined)) {
-      const oldTx = db.transactions.find(t => t.id === oldBill.paidTransactionId);
+    if (oldBill.isPaid && (updates.amount !== undefined || updates.accountId !== undefined)) {
+      let oldTx = oldBill.paidTransactionId 
+        ? db.transactions.find(t => t.id === oldBill.paidTransactionId)
+        : undefined;
+      
+      if (!oldTx && oldBill.paidAmount && oldBill.accountId) {
+        oldTx = db.transactions.find(t => 
+          t.type === 'expense' &&
+          t.amount === oldBill.paidAmount! &&
+          t.accountId === oldBill.accountId &&
+          t.ledgerId === oldBill.ledgerId &&
+          t.note?.includes(`账单支付: ${oldBill.name}`)
+        );
+      }
+      
       if (oldTx) {
         revertTx(oldTx, db);
-        db.transactions = db.transactions.filter(t => t.id !== oldTx.id);
+        db.transactions = db.transactions.filter(t => t.id !== oldTx!.id);
+      } else if (oldBill.paidAmount && oldBill.accountId) {
+        const oldAccount = db.accounts.find(a => a.id === oldBill.accountId);
+        if (oldAccount) {
+          oldAccount.balance += oldBill.paidAmount;
+        }
       }
       
       const newAccountId = updates.accountId !== undefined ? updates.accountId : oldBill.accountId;
       const newAmount = updates.amount !== undefined ? updates.amount : oldBill.amount;
       
       if (newAccountId && newAmount > 0) {
+        const currentMemberId = db.currentMemberId;
         const newTx: Transaction = {
-          ...oldTx!,
           id: generateId('tx'),
+          type: 'expense',
           amount: newAmount,
+          categoryId: oldBill.categoryId,
           accountId: newAccountId,
+          ledgerId: oldBill.ledgerId,
+          memberId: currentMemberId,
+          date: oldBill.paidDate || new Date().toISOString().split('T')[0],
+          note: `账单支付: ${oldBill.name}`,
+          isSplit: false,
+          tags: ['账单', '自动记录'],
+          createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
         };
         applyTx(newTx, db);
@@ -498,7 +524,7 @@ ipcMain.handle('db:bills:update', (_, id: string, updates: Partial<Bill>) => {
     
     db.bills[index] = { ...oldBill, ...updates };
     
-    if (oldBill.recurringId && !updates.isPaid) {
+    if (oldBill.recurringId) {
       const syncFields: Partial<Bill> = {};
       if (updates.amount !== undefined) syncFields.amount = updates.amount;
       if (updates.accountId !== undefined) syncFields.accountId = updates.accountId;

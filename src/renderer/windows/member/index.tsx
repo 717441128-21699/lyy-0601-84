@@ -54,6 +54,9 @@ const MemberWindow: React.FC = () => {
     canManageMembers,
   } = useStore();
 
+  const effectiveLedgerId = selectedLedgerId === 'all' ? (ledgers[0]?.id || '') : selectedLedgerId;
+  const canManageCurrent = canManageMembers(effectiveLedgerId);
+
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingMember, setEditingMember] = useState<Member | null>(null);
   const [formData, setFormData] = useState<MemberFormData>(initialFormData);
@@ -104,6 +107,7 @@ const MemberWindow: React.FC = () => {
   };
 
   const openModal = (member?: Member) => {
+    if (!canManageCurrent) return;
     if (member) {
       setEditingMember(member);
       setFormData({
@@ -136,6 +140,7 @@ const MemberWindow: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canManageCurrent) return;
     
     const memberData = {
       name: formData.name,
@@ -155,12 +160,14 @@ const MemberWindow: React.FC = () => {
   };
 
   const handleDelete = async (id: string) => {
+    if (!canManageCurrent) return;
     if (window.confirm('确定要删除该成员吗？')) {
       await deleteMember(id);
     }
   };
 
   const openInviteModal = () => {
+    if (!canManageCurrent) return;
     setInviteFormData({
       name: '',
       email: '',
@@ -179,6 +186,7 @@ const MemberWindow: React.FC = () => {
 
   const handleInviteSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canManageCurrent) return;
     
     const targetLedgerIds = selectedLedgerId !== 'all' 
       ? [selectedLedgerId] 
@@ -216,6 +224,7 @@ const MemberWindow: React.FC = () => {
   };
 
   const openPermissionModal = (member: Member) => {
+    if (!canManageCurrent) return;
     let permissions = [...member.permissions];
     
     ledgers.forEach(ledger => {
@@ -257,7 +266,7 @@ const MemberWindow: React.FC = () => {
   };
 
   const handleSavePermissions = async () => {
-    if (!permissionModalData) return;
+    if (!permissionModalData || !canManageCurrent) return;
     
     await updateMemberPermissions(permissionModalData.memberId, permissionModalData.permissions);
     await useStore.getState().refreshAll();
@@ -340,24 +349,30 @@ const MemberWindow: React.FC = () => {
             </p>
           </div>
 
-          {canManageMembers(selectedLedgerId === 'all' ? (ledgers[0]?.id || '') : selectedLedgerId) && member.role !== 'owner' && (
+          {canManageCurrent && member.role !== 'owner' && (
             <div className="flex gap-2 flex-shrink-0">
               <button
                 onClick={() => openPermissionModal(member)}
-                className="btn btn-secondary btn-sm"
+                className={`btn btn-secondary btn-sm ${!canManageCurrent ? 'opacity-50 cursor-not-allowed' : ''}`}
+                disabled={!canManageCurrent}
+                title={canManageCurrent ? '权限' : '没有管理权限'}
               >
                 🔐 权限
               </button>
               <button
                 onClick={() => openModal(member)}
-                className="btn btn-secondary btn-sm"
+                className={`btn btn-secondary btn-sm ${!canManageCurrent ? 'opacity-50 cursor-not-allowed' : ''}`}
+                disabled={!canManageCurrent}
+                title={canManageCurrent ? '编辑' : '没有管理权限'}
               >
                 编辑
               </button>
               {!isCurrentUser && (
                 <button
                   onClick={() => handleDelete(member.id)}
-                  className="btn btn-danger btn-sm"
+                  className={`btn btn-danger btn-sm ${!canManageCurrent ? 'opacity-50 cursor-not-allowed' : ''}`}
+                  disabled={!canManageCurrent}
+                  title={canManageCurrent ? '删除' : '没有管理权限'}
                 >
                   删除
                 </button>
@@ -384,13 +399,17 @@ const MemberWindow: React.FC = () => {
           <div className="flex gap-3">
             <button
               onClick={openInviteModal}
-              className="btn btn-secondary"
+              className={`btn btn-secondary ${!canManageCurrent ? 'opacity-50 cursor-not-allowed' : ''}`}
+              disabled={!canManageCurrent}
+              title={canManageCurrent ? '' : '没有管理权限'}
             >
               🔗 邀请成员
             </button>
             <button
               onClick={() => openModal()}
-              className="btn btn-primary"
+              className={`btn btn-primary ${!canManageCurrent ? 'opacity-50 cursor-not-allowed' : ''}`}
+              disabled={!canManageCurrent}
+              title={canManageCurrent ? '' : '没有管理权限'}
             >
               ➕ 添加成员
             </button>
@@ -512,7 +531,11 @@ const MemberWindow: React.FC = () => {
                   >
                     取消
                   </button>
-                  <button type="submit" className="btn btn-primary">
+                  <button 
+                    type="submit" 
+                    className={`btn btn-primary ${!canManageCurrent ? 'opacity-50 cursor-not-allowed' : ''}`}
+                    disabled={!canManageCurrent}
+                  >
                     ✅ 发送邀请
                   </button>
                 </div>
@@ -603,7 +626,11 @@ const MemberWindow: React.FC = () => {
                 >
                   取消
                 </button>
-                <button type="submit" className="btn btn-primary">
+                <button 
+                  type="submit" 
+                  className={`btn btn-primary ${!canManageCurrent ? 'opacity-50 cursor-not-allowed' : ''}`}
+                  disabled={!canManageCurrent}
+                >
                   {editingMember ? '保存修改' : '添加成员'}
                 </button>
               </div>
@@ -701,7 +728,9 @@ const MemberWindow: React.FC = () => {
                 </button>
                 <button
                   onClick={handleSavePermissions}
-                  className="btn btn-primary"
+                  className={`btn btn-primary ${!canManageCurrent ? 'opacity-50 cursor-not-allowed' : ''}`}
+                  disabled={!canManageCurrent}
+                  title={canManageCurrent ? '' : '没有管理权限'}
                 >
                   保存权限
                 </button>

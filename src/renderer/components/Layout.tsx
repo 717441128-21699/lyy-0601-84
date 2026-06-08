@@ -19,8 +19,20 @@ const navItems: { name: WindowName; icon: string; label: string }[] = [
 ];
 
 export const Layout: React.FC<LayoutProps> = ({ children, activeWindow }) => {
-  const { ledgers, selectedLedgerId, setSelectedLedgerId, currentMember } = useStore();
+  const { ledgers, selectedLedgerId, setSelectedLedgerId, currentMember, canView, refreshAll } = useStore();
   const [isNavCollapsed, setIsNavCollapsed] = useState(false);
+
+  const accessibleLedgers = React.useMemo(() => {
+    return ledgers.filter(ledger => canView(ledger.id));
+  }, [ledgers, canView]);
+
+  useEffect(() => {
+    if (selectedLedgerId !== 'all' && !canView(selectedLedgerId)) {
+      const firstAccessible = accessibleLedgers[0]?.id || 'all';
+      setSelectedLedgerId(firstAccessible);
+      refreshAll();
+    }
+  }, [selectedLedgerId, canView, accessibleLedgers, setSelectedLedgerId, refreshAll]);
 
   const openWindow = async (windowName: WindowName) => {
     if (windowName !== activeWindow) {
@@ -59,7 +71,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, activeWindow }) => {
               className="input text-sm"
             >
               <option value="all">📋 所有账本</option>
-              {ledgers.map(l => (
+              {accessibleLedgers.map(l => (
                 <option key={l.id} value={l.id}>
                   {l.icon} {l.name} {l.type === 'personal' ? '(个人)' : '(共享)'}
                 </option>

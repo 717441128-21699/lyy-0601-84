@@ -60,6 +60,7 @@ interface AppState {
 
   createSettlement: (settlement: Omit<MonthlySettlement, 'id' | 'createdAt'>) => Promise<MonthlySettlement>;
 
+  canView: (ledgerId: string) => boolean;
   canEdit: (ledgerId: string) => boolean;
   canDelete: (ledgerId: string) => boolean;
   canManageMembers: (ledgerId: string) => boolean;
@@ -270,6 +271,13 @@ export const useStore = create<AppState>()(
         return newSettlement;
       },
 
+      canView: (ledgerId: string) => {
+        const { currentMember } = get();
+        if (!currentMember) return false;
+        if (currentMember.role === 'owner') return true;
+        const perm = currentMember.permissions.find((p: Permission) => p.ledgerId === ledgerId || p.ledgerId === '*');
+        return perm?.canView ?? false;
+      },
       canEdit: (ledgerId: string) => {
         const { currentMember } = get();
         if (!currentMember) return false;
