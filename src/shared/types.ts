@@ -128,6 +128,7 @@ export interface Bill {
   paidDate?: string;
   paidAmount?: number;
   recurringId?: string;
+  recurringFrequency?: 'daily' | 'weekly' | 'monthly' | 'yearly';
   note?: string;
   createdAt: string;
 }

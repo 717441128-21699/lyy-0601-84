@@ -1,3 +1,4 @@
+import 'module-alias/register';
 import { app, BrowserWindow, ipcMain, dialog, shell } from 'electron';
 import * as path from 'path';
 import * as fs from 'fs';
@@ -33,7 +34,7 @@ function createWindow(windowName: WindowName): BrowserWindow {
     win.loadURL(`http://localhost:3000/${windowName}.html`);
     win.webContents.openDevTools({ mode: 'detach' });
   } else {
-    win.loadFile(path.join(__dirname, `renderer/${windowName}.html`));
+    win.loadFile(path.join(__dirname, '../renderer/', `${windowName}.html`));
   }
 
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -224,19 +225,44 @@ ipcMain.handle('db:members:get', (_, id: string) => db.members.find(m => m.id ==
 ipcMain.handle('db:members:create', (_, member: Omit<Member, 'id' | 'createdAt'>) => {
   const newMember: Member = { ...member, id: generateId('member'), createdAt: new Date().toISOString() };
   db.members.push(newMember);
+  
+  member.permissions.forEach(perm => {
+    const ledger = db.ledgers.find(l => l.id === perm.ledgerId);
+    if (ledger && !ledger.memberIds.includes(newMember.id)) {
+      ledger.memberIds.push(newMember.id);
+    }
+  });
+  
   saveDatabase();
   return newMember;
 });
 ipcMain.handle('db:members:update', (_, id: string, updates: Partial<Member>) => {
   const index = db.members.findIndex(m => m.id === id);
-  if (index > -1) {
-    db.members[index] = { ...db.members[index], ...updates };
-    saveDatabase();
+  if (index === -1) return null;
+  
+  const oldMember = db.members[index];
+  const newMember = { ...oldMember, ...updates };
+  
+  if (updates.permissions) {
+    db.ledgers.forEach(ledger => {
+      const hasPermission = updates.permissions!.some(p => p.ledgerId === ledger.id || p.ledgerId === '*');
+      if (hasPermission && !ledger.memberIds.includes(id)) {
+        ledger.memberIds.push(id);
+      } else if (!hasPermission && ledger.memberIds.includes(id)) {
+        ledger.memberIds = ledger.memberIds.filter(mid => mid !== id);
+      }
+    });
   }
-  return db.members[index];
+  
+  db.members[index] = newMember;
+  saveDatabase();
+  return newMember;
 });
 ipcMain.handle('db:members:delete', (_, id: string) => {
   db.members = db.members.filter(m => m.id !== id);
+  db.ledgers.forEach(ledger => {
+    ledger.memberIds = ledger.memberIds.filter(mid => mid !== id);
+  });
   saveDatabase();
   return true;
 });
@@ -297,11 +323,18 @@ ipcMain.handle('db:categories:create', (_, category: Omit<Category, 'id'>) => {
 });
 ipcMain.handle('db:categories:update', (_, id: string, updates: Partial<Category>) => {
   const index = db.categories.findIndex(c => c.id === id);
-  if (index > -1) {
-    db.categories[index] = { ...db.categories[index], ...updates };
-    saveDatabase();
-  }
+  if (index === -1) return null;
+  db.categories[index] = { ...db.categories[index], ...updates };
+  saveDatabase();
   return db.categories[index];
+});
+
+ipcMain.handle('db:categories:delete', (_, id: string) => {
+  const category = db.categories.find(c => c.id === id);
+  if (!category || category.isDefault) return false;
+  db.categories = db.categories.filter(c => c.id !== id);
+  saveDatabase();
+  return true;
 });
 
 ipcMain.handle('db:transactions:list', () => db.transactions);
@@ -331,11 +364,51 @@ ipcMain.handle('db:transactions:create', (_, transaction: Omit<Transaction, 'id'
 });
 ipcMain.handle('db:transactions:update', (_, id: string, updates: Partial<Transaction>) => {
   const index = db.transactions.findIndex(t => t.id === id);
-  if (index > -1) {
-    db.transactions[index] = { ...db.transactions[index], ...updates, updatedAt: new Date().toISOString() };
-    saveDatabase();
+  if (index === -1) return null;
+
+  const oldTx = db.transactions[index];
+  const newTx = { ...oldTx, ...updates, updatedAt: new Date().toISOString() };
+
+  function revertTx(tx: Transaction) {
+    const account = db.accounts.find(a => a.id === tx.accountId);
+    if (account) {
+      if (tx.type === 'income') {
+        account.balance -= tx.amount;
+      } else if (tx.type === 'expense') {
+        account.balance += tx.amount;
+      } else if (tx.type === 'transfer' && tx.toAccountId) {
+        const toAccount = db.accounts.find(a => a.id === tx.toAccountId);
+        if (toAccount) {
+          account.balance += tx.amount;
+          toAccount.balance -= tx.amount;
+        }
+      }
+    }
   }
-  return db.transactions[index];
+
+  function applyTx(tx: Transaction) {
+    const account = db.accounts.find(a => a.id === tx.accountId);
+    if (account) {
+      if (tx.type === 'income') {
+        account.balance += tx.amount;
+      } else if (tx.type === 'expense') {
+        account.balance -= tx.amount;
+      } else if (tx.type === 'transfer' && tx.toAccountId) {
+        const toAccount = db.accounts.find(a => a.id === tx.toAccountId);
+        if (toAccount) {
+          account.balance -= tx.amount;
+          toAccount.balance += tx.amount;
+        }
+      }
+    }
+  }
+
+  revertTx(oldTx);
+  applyTx(newTx);
+
+  db.transactions[index] = newTx;
+  saveDatabase();
+  return newTx;
 });
 ipcMain.handle('db:transactions:delete', (_, id: string) => {
   const tx = db.transactions.find(t => t.id === id);

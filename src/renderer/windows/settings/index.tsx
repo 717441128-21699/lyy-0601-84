@@ -17,6 +17,8 @@ const SettingsWindow: React.FC = () => {
     currentMember,
     updateSettings,
     addCategory,
+    updateCategory,
+    deleteCategory,
     addLedger,
     updateLedger,
     getMemberById
@@ -68,13 +70,22 @@ const SettingsWindow: React.FC = () => {
     };
 
     if (editingCategory) {
-      alert('编辑功能请在数据库API完善后实现');
+      await updateCategory(editingCategory.id, categoryData);
     } else {
       await addCategory(categoryData);
     }
 
     setShowCategoryModal(false);
     setEditingCategory(null);
+  };
+
+  const handleDeleteCategory = async (id: string) => {
+    if (window.confirm('确定要删除这个分类吗？该分类下的已有交易记录不会被删除，但新交易将无法选择此分类。')) {
+      const success = await deleteCategory(id);
+      if (!success) {
+        alert('无法删除默认分类或分类不存在');
+      }
+    }
   };
 
   const handleSaveLedger = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -376,10 +387,15 @@ const SettingsWindow: React.FC = () => {
                               setShowCategoryModal(true);
                             }}
                             className="p-1.5 hover:bg-white rounded text-gray-500 hover:text-primary-600"
+                            title="编辑"
                           >
                             ✏️
                           </button>
-                          <button className="p-1.5 hover:bg-white rounded text-gray-500 hover:text-red-600">
+                          <button
+                            onClick={() => handleDeleteCategory(category.id)}
+                            className="p-1.5 hover:bg-white rounded text-gray-500 hover:text-red-600"
+                            title="删除"
+                          >
                             🗑️
                           </button>
                         </>

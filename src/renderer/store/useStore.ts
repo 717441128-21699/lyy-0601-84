@@ -52,6 +52,8 @@ interface AppState {
   updateLedger: (id: string, updates: Partial<Ledger>) => Promise<Ledger>;
 
   addCategory: (category: Omit<Category, 'id'>) => Promise<Category>;
+  updateCategory: (id: string, updates: Partial<Category>) => Promise<Category | null>;
+  deleteCategory: (id: string) => Promise<boolean>;
 
   updateSettings: (settings: Partial<AppSettings>) => Promise<AppSettings>;
 
@@ -240,7 +242,19 @@ export const useStore = create<AppState>()(
       },
 
       addCategory: async (category) => {
-        return window.api.db.categories.create(category);
+        const newCat = await window.api.db.categories.create(category);
+        await get().refreshAll();
+        return newCat;
+      },
+      updateCategory: async (id: string, updates: Partial<Category>) => {
+        const cat = await window.api.db.categories.update(id, updates);
+        await get().refreshAll();
+        return cat;
+      },
+      deleteCategory: async (id: string) => {
+        const result = await window.api.db.categories.delete(id);
+        if (result) await get().refreshAll();
+        return result;
       },
 
       updateSettings: async (settings) => {
@@ -354,7 +368,7 @@ export const useStore = create<AppState>()(
           .filter(t =>
             t.type === 'expense' &&
             t.ledgerId === budget.ledgerId &&
-            budget.categoryIds.includes(t.categoryId) &&
+            (budget.categoryIds.length === 0 || budget.categoryIds.includes(t.categoryId)) &&
             t.date >= startOfMonth &&
             t.date <= endOfMonth &&
             (budget.memberIds.length === 0 || budget.memberIds.includes(t.memberId))

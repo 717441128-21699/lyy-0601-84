@@ -255,10 +255,10 @@ const BudgetWindow: React.FC = () => {
                 </div>
 
                 <div className="space-y-2 text-sm">
-                  {selectedCategories.length > 0 && (
-                    <div className="flex flex-wrap gap-1">
-                      <span className="text-gray-500">分类：</span>
-                      {selectedCategories.map(cat => (
+                  <div className="flex flex-wrap gap-1 items-center">
+                    <span className="text-gray-500">分类：</span>
+                    {selectedCategories.length > 0 ? (
+                      selectedCategories.map(cat => (
                         <span
                           key={cat.id}
                           className="badge"
@@ -266,9 +266,13 @@ const BudgetWindow: React.FC = () => {
                         >
                           {cat.icon} {cat.name}
                         </span>
-                      ))}
-                    </div>
-                  )}
+                      ))
+                    ) : (
+                      <span className="badge bg-blue-100 text-blue-700">
+                        🌐 应用于所有分类
+                      </span>
+                    )}
+                  </div>
                   {selectedMembers.length > 0 && (
                     <div className="flex flex-wrap gap-1">
                       <span className="text-gray-500">成员：</span>

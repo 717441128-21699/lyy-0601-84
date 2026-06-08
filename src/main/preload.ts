@@ -1,3 +1,4 @@
+import 'module-alias/register';
 import { contextBridge, ipcRenderer } from 'electron';
 import { AppSettings, Member, Ledger, Account, Category, Transaction, Budget, Bill, RecurringTransaction, MonthlySettlement, WindowName } from '@shared/types';
 
@@ -38,6 +39,7 @@ const api = {
       list: () => ipcRenderer.invoke('db:categories:list'),
       create: (category: Omit<Category, 'id'>) => ipcRenderer.invoke('db:categories:create', category),
       update: (id: string, updates: Partial<Category>) => ipcRenderer.invoke('db:categories:update', id, updates),
+      delete: (id: string) => ipcRenderer.invoke('db:categories:delete', id),
     },
     
     transactions: {

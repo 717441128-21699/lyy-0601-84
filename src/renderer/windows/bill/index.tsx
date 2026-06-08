@@ -61,6 +61,35 @@ const BillWindow: React.FC = () => {
     return new Date(dueDate) < new Date(new Date().toDateString());
   };
 
+  const calculateNextDueDate = (currentDate: string, frequency: RecurringFrequency): string => {
+    const date = new Date(currentDate);
+    switch (frequency) {
+      case 'daily':
+        date.setDate(date.getDate() + 1);
+        break;
+      case 'weekly':
+        date.setDate(date.getDate() + 7);
+        break;
+      case 'monthly':
+        date.setMonth(date.getMonth() + 1);
+        break;
+      case 'yearly':
+        date.setFullYear(date.getFullYear() + 1);
+        break;
+    }
+    return formatDate(date);
+  };
+
+  const getFrequencyLabel = (frequency: RecurringFrequency): string => {
+    const labels: Record<RecurringFrequency, string> = {
+      daily: '每日',
+      weekly: '每周',
+      monthly: '每月',
+      yearly: '每年',
+    };
+    return labels[frequency];
+  };
+
   const filteredBills = useMemo(() => {
     let filtered = [...bills];
     
@@ -131,15 +160,20 @@ const BillWindow: React.FC = () => {
       note: formData.note || undefined,
     };
 
+    const recurringId = formData.isRecurring ? `recurring_${Date.now()}` : undefined;
+    const recurringFrequency = formData.isRecurring ? formData.recurringFrequency : undefined;
+
     if (editingBill) {
       await updateBill(editingBill.id, {
         ...billData,
-        recurringId: formData.isRecurring ? `recurring_${Date.now()}` : undefined,
+        recurringId,
+        recurringFrequency,
       });
     } else {
       await addBill({
         ...billData,
-        recurringId: formData.isRecurring ? `recurring_${Date.now()}` : undefined,
+        recurringId,
+        recurringFrequency,
       });
     }
     
@@ -152,6 +186,38 @@ const BillWindow: React.FC = () => {
       paidDate: formatDate(new Date()),
       paidAmount: bill.amount,
     });
+
+    if (bill.accountId) {
+      const currentMember = useStore.getState().currentMember;
+      await useStore.getState().addTransaction({
+        type: 'expense',
+        amount: bill.amount,
+        categoryId: bill.categoryId,
+        accountId: bill.accountId,
+        ledgerId: bill.ledgerId,
+        memberId: currentMember?.id || '',
+        date: formatDate(new Date()),
+        note: `账单支付: ${bill.name}`,
+        isSplit: false,
+        tags: ['账单', '自动记录'],
+      });
+    }
+
+    if (bill.recurringId && bill.recurringFrequency) {
+      const nextDueDate = calculateNextDueDate(bill.dueDate, bill.recurringFrequency);
+      await addBill({
+        name: bill.name,
+        amount: bill.amount,
+        dueDate: nextDueDate,
+        categoryId: bill.categoryId,
+        accountId: bill.accountId,
+        ledgerId: bill.ledgerId,
+        isPaid: false,
+        recurringId: bill.recurringId,
+        recurringFrequency: bill.recurringFrequency,
+        note: bill.note,
+      });
+    }
   };
 
   const handleDelete = async (id: string) => {
@@ -201,6 +267,12 @@ const BillWindow: React.FC = () => {
             </p>
             <div className="flex flex-wrap gap-3 text-sm text-gray-500">
               <span>📅 到期日: {formatDate(bill.dueDate)}</span>
+              {bill.recurringFrequency && (
+                <span className="text-blue-600">
+                  🔄 {getFrequencyLabel(bill.recurringFrequency)}
+                  {!bill.isPaid && ` · 下期: ${formatDate(calculateNextDueDate(bill.dueDate, bill.recurringFrequency))}`}
+                </span>
+              )}
               {account && <span>💳 {account.name}</span>}
               {ledger && <span>📋 {ledger.name}</span>}
               {bill.paidDate && <span>✓ 支付日: {formatDate(bill.paidDate)}</span>}
