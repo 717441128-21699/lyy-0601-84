@@ -245,10 +245,11 @@ ipcMain.handle('db:members:update', (_, id: string, updates: Partial<Member>) =>
   
   if (updates.permissions) {
     db.ledgers.forEach(ledger => {
-      const hasPermission = updates.permissions!.some(p => p.ledgerId === ledger.id || p.ledgerId === '*');
-      if (hasPermission && !ledger.memberIds.includes(id)) {
+      const perm = updates.permissions!.find(p => p.ledgerId === ledger.id || p.ledgerId === '*');
+      const hasViewPermission = perm?.canView ?? false;
+      if (hasViewPermission && !ledger.memberIds.includes(id)) {
         ledger.memberIds.push(id);
-      } else if (!hasPermission && ledger.memberIds.includes(id)) {
+      } else if (!hasViewPermission && ledger.memberIds.includes(id)) {
         ledger.memberIds = ledger.memberIds.filter(mid => mid !== id);
       }
     });

@@ -30,6 +30,7 @@ const AccountWindow: React.FC = () => {
     deleteAccount,
     addTransaction,
     canEdit,
+    canDelete,
   } = useStore();
 
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -179,12 +180,16 @@ const AccountWindow: React.FC = () => {
             <button
               onClick={() => openTransferModal()}
               className="btn btn-secondary btn-sm"
+              disabled={!canEdit(selectedLedgerId === 'all' ? (ledgers[0]?.id || '') : selectedLedgerId)}
+              style={{ opacity: !canEdit(selectedLedgerId === 'all' ? (ledgers[0]?.id || '') : selectedLedgerId) ? 0.5 : 1, cursor: !canEdit(selectedLedgerId === 'all' ? (ledgers[0]?.id || '') : selectedLedgerId) ? 'not-allowed' : 'pointer' }}
             >
               ↔️ 转账
             </button>
             <button
               onClick={openAddModal}
               className="btn btn-primary btn-sm"
+              disabled={!canEdit(selectedLedgerId === 'all' ? (ledgers[0]?.id || '') : selectedLedgerId)}
+              style={{ opacity: !canEdit(selectedLedgerId === 'all' ? (ledgers[0]?.id || '') : selectedLedgerId) ? 0.5 : 1, cursor: !canEdit(selectedLedgerId === 'all' ? (ledgers[0]?.id || '') : selectedLedgerId) ? 'not-allowed' : 'pointer' }}
             >
               ➕ 添加账户
             </button>
@@ -215,31 +220,35 @@ const AccountWindow: React.FC = () => {
                       <span className="badge bg-gray-100 text-gray-600">{typeInfo.label}</span>
                     </div>
                   </div>
-                  {canEditThis && (
-                    <div className="flex gap-1">
-                      <button
-                        onClick={() => openEditModal(account)}
-                        className="p-1.5 hover:bg-gray-100 rounded text-gray-500 hover:text-primary-600 transition-colors"
-                        title="编辑"
-                      >
-                        ✏️
-                      </button>
-                      <button
-                        onClick={() => openTransferModal(account)}
-                        className="p-1.5 hover:bg-gray-100 rounded text-gray-500 hover:text-primary-600 transition-colors"
-                        title="转账"
-                      >
-                        ↔️
-                      </button>
-                      <button
-                        onClick={() => handleDelete(account.id)}
-                        className="p-1.5 hover:bg-gray-100 rounded text-gray-500 hover:text-red-600 transition-colors"
-                        title="删除"
-                      >
-                        🗑️
-                      </button>
-                    </div>
-                  )}
+                  <div className="flex gap-1">
+                    <button
+                      onClick={() => openEditModal(account)}
+                      className="p-1.5 hover:bg-gray-100 rounded text-gray-500 hover:text-primary-600 transition-colors"
+                      title="编辑"
+                      disabled={!canEdit(account.ledgerId)}
+                      style={{ opacity: !canEdit(account.ledgerId) ? 0.5 : 1, cursor: !canEdit(account.ledgerId) ? 'not-allowed' : 'pointer' }}
+                    >
+                      ✏️
+                    </button>
+                    <button
+                      onClick={() => openTransferModal(account)}
+                      className="p-1.5 hover:bg-gray-100 rounded text-gray-500 hover:text-primary-600 transition-colors"
+                      title="转账"
+                      disabled={!canEdit(account.ledgerId)}
+                      style={{ opacity: !canEdit(account.ledgerId) ? 0.5 : 1, cursor: !canEdit(account.ledgerId) ? 'not-allowed' : 'pointer' }}
+                    >
+                      ↔️
+                    </button>
+                    <button
+                      onClick={() => handleDelete(account.id)}
+                      className="p-1.5 hover:bg-gray-100 rounded text-gray-500 hover:text-red-600 transition-colors"
+                      title="删除"
+                      disabled={!canDelete(account.ledgerId)}
+                      style={{ opacity: !canDelete(account.ledgerId) ? 0.5 : 1, cursor: !canDelete(account.ledgerId) ? 'not-allowed' : 'pointer' }}
+                    >
+                      🗑️
+                    </button>
+                  </div>
                 </div>
 
                 <div className="space-y-2">

@@ -25,7 +25,10 @@ const TransactionPage: React.FC = () => {
     accounts,
     categories,
     members,
+    ledgers,
     loading,
+    canEdit,
+    canDelete,
   } = useStore();
 
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -160,6 +163,10 @@ const TransactionPage: React.FC = () => {
     }
   };
 
+  const getEffectiveLedgerId = () => {
+    return selectedLedgerId === 'all' ? (ledgers[0]?.id || '') : selectedLedgerId;
+  };
+
   return (
     <Layout activeWindow="transaction">
       <div className="flex flex-col h-full">
@@ -186,7 +193,11 @@ const TransactionPage: React.FC = () => {
               <button onClick={handleExport} className="btn btn-secondary btn-sm">
                 📤 导出
               </button>
-              <button onClick={handleAddTransaction} className="btn btn-primary btn-sm">
+              <button
+                onClick={handleAddTransaction}
+                disabled={!canEdit(getEffectiveLedgerId())}
+                className={`btn btn-primary btn-sm ${!canEdit(getEffectiveLedgerId()) ? 'opacity-50 cursor-not-allowed' : ''}`}
+              >
                 ➕ 新增记录
               </button>
             </div>
@@ -294,7 +305,11 @@ const TransactionPage: React.FC = () => {
                 <p className="text-6xl mb-4">📭</p>
                 <p className="text-lg font-medium mb-2">暂无交易记录</p>
                 <p className="text-sm mb-4">点击右上角按钮开始记录您的第一笔交易</p>
-                <button onClick={handleAddTransaction} className="btn btn-primary">
+                <button
+                  onClick={handleAddTransaction}
+                  disabled={!canEdit(getEffectiveLedgerId())}
+                  className={`btn btn-primary ${!canEdit(getEffectiveLedgerId()) ? 'opacity-50 cursor-not-allowed' : ''}`}
+                >
                   ➕ 开始记账
                 </button>
               </div>
@@ -378,14 +393,16 @@ const TransactionPage: React.FC = () => {
                           <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100">
                             <button
                               onClick={() => handleEditTransaction(tx)}
-                              className="p-1.5 hover:bg-gray-100 rounded-lg text-gray-500 hover:text-primary-600 transition-colors"
+                              disabled={!canEdit(tx.ledgerId)}
+                              className={`p-1.5 hover:bg-gray-100 rounded-lg text-gray-500 hover:text-primary-600 transition-colors ${!canEdit(tx.ledgerId) ? 'opacity-50 cursor-not-allowed' : ''}`}
                               title="编辑"
                             >
                               ✏️
                             </button>
                             <button
                               onClick={() => handleDeleteTransaction(tx.id)}
-                              className="p-1.5 hover:bg-gray-100 rounded-lg text-gray-500 hover:text-red-600 transition-colors"
+                              disabled={!canDelete(tx.ledgerId)}
+                              className={`p-1.5 hover:bg-gray-100 rounded-lg text-gray-500 hover:text-red-600 transition-colors ${!canDelete(tx.ledgerId) ? 'opacity-50 cursor-not-allowed' : ''}`}
                               title="删除"
                             >
                               🗑️

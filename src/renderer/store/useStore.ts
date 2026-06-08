@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
+import { format } from 'date-fns';
 import type { Member, Ledger, Account, Category, Transaction, Budget, Bill, RecurringTransaction, MonthlySettlement, AppSettings, Permission } from '@shared/types';
 
 interface AppState {
@@ -360,17 +361,32 @@ export const useStore = create<AppState>()(
         const budget = get().budgets.find(b => b.id === budgetId);
         if (!budget) return { used: 0, remaining: 0, percentage: 0 };
         
+        let startOfPeriod, endOfPeriod;
         const now = new Date();
-        const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0];
-        const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().split('T')[0];
+
+        if (budget.period === 'weekly') {
+          const day = now.getDay();
+          const diff = now.getDate() - day + (day === 0 ? -6 : 1);
+          startOfPeriod = format(new Date(now.getFullYear(), now.getMonth(), diff), 'yyyy-MM-dd');
+          endOfPeriod = format(new Date(now.getFullYear(), now.getMonth(), diff + 6), 'yyyy-MM-dd');
+        } else if (budget.period === 'monthly') {
+          startOfPeriod = format(new Date(now.getFullYear(), now.getMonth(), 1), 'yyyy-MM-dd');
+          endOfPeriod = format(new Date(now.getFullYear(), now.getMonth() + 1, 0), 'yyyy-MM-dd');
+        } else if (budget.period === 'yearly') {
+          startOfPeriod = format(new Date(now.getFullYear(), 0, 1), 'yyyy-MM-dd');
+          endOfPeriod = format(new Date(now.getFullYear(), 11, 31), 'yyyy-MM-dd');
+        } else {
+          startOfPeriod = budget.startDate;
+          endOfPeriod = budget.endDate || format(now, 'yyyy-MM-dd');
+        }
         
         const used = get().transactions
           .filter(t =>
             t.type === 'expense' &&
             t.ledgerId === budget.ledgerId &&
             (budget.categoryIds.length === 0 || budget.categoryIds.includes(t.categoryId)) &&
-            t.date >= startOfMonth &&
-            t.date <= endOfMonth &&
+            t.date >= startOfPeriod &&
+            t.date <= endOfPeriod &&
             (budget.memberIds.length === 0 || budget.memberIds.includes(t.memberId))
           )
           .reduce((sum, t) => sum + t.amount, 0);

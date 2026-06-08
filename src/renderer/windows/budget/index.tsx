@@ -25,6 +25,7 @@ const BudgetWindow: React.FC = () => {
     updateBudget,
     deleteBudget,
     canEdit,
+    canDelete,
   } = useStore();
 
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -152,6 +153,8 @@ const BudgetWindow: React.FC = () => {
           <button
             onClick={openAddModal}
             className="btn btn-primary btn-sm"
+            disabled={!canEdit(selectedLedgerId === 'all' ? (ledgers[0]?.id || '') : selectedLedgerId)}
+            style={{ opacity: !canEdit(selectedLedgerId === 'all' ? (ledgers[0]?.id || '') : selectedLedgerId) ? 0.5 : 1, cursor: !canEdit(selectedLedgerId === 'all' ? (ledgers[0]?.id || '') : selectedLedgerId) ? 'not-allowed' : 'pointer' }}
           >
             ➕ 添加预算
           </button>
@@ -197,24 +200,26 @@ const BudgetWindow: React.FC = () => {
                       )}
                     </div>
                   </div>
-                  {canEditThis && (
-                    <div className="flex gap-1">
-                      <button
-                        onClick={() => openEditModal(budget)}
-                        className="p-1.5 hover:bg-gray-100 rounded text-gray-500 hover:text-primary-600 transition-colors"
-                        title="编辑"
-                      >
-                        ✏️
-                      </button>
-                      <button
-                        onClick={() => handleDelete(budget.id)}
-                        className="p-1.5 hover:bg-gray-100 rounded text-gray-500 hover:text-red-600 transition-colors"
-                        title="删除"
-                      >
-                        🗑️
-                      </button>
-                    </div>
-                  )}
+                  <div className="flex gap-1">
+                    <button
+                      onClick={() => openEditModal(budget)}
+                      className="p-1.5 hover:bg-gray-100 rounded text-gray-500 hover:text-primary-600 transition-colors"
+                      title="编辑"
+                      disabled={!canEdit(budget.ledgerId)}
+                      style={{ opacity: !canEdit(budget.ledgerId) ? 0.5 : 1, cursor: !canEdit(budget.ledgerId) ? 'not-allowed' : 'pointer' }}
+                    >
+                      ✏️
+                    </button>
+                    <button
+                      onClick={() => handleDelete(budget.id)}
+                      className="p-1.5 hover:bg-gray-100 rounded text-gray-500 hover:text-red-600 transition-colors"
+                      title="删除"
+                      disabled={!canDelete(budget.ledgerId)}
+                      style={{ opacity: !canDelete(budget.ledgerId) ? 0.5 : 1, cursor: !canDelete(budget.ledgerId) ? 'not-allowed' : 'pointer' }}
+                    >
+                      🗑️
+                    </button>
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-3 gap-2 mb-3 text-center">

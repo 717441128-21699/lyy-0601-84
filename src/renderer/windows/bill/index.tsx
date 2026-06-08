@@ -46,6 +46,8 @@ const BillWindow: React.FC = () => {
     getCategoryById,
     getAccountById,
     getLedgerById,
+    canEdit,
+    canDelete,
   } = useStore();
 
   const [activeTab, setActiveTab] = useState<TabType>('unpaid');
@@ -125,7 +127,7 @@ const BillWindow: React.FC = () => {
         accountId: bill.accountId || '',
         ledgerId: bill.ledgerId,
         isRecurring: !!bill.recurringId,
-        recurringFrequency: 'monthly',
+        recurringFrequency: bill.recurringFrequency || 'monthly',
         note: bill.note || '',
       });
     } else {
@@ -160,16 +162,20 @@ const BillWindow: React.FC = () => {
       note: formData.note || undefined,
     };
 
-    const recurringId = formData.isRecurring ? `recurring_${Date.now()}` : undefined;
-    const recurringFrequency = formData.isRecurring ? formData.recurringFrequency : undefined;
+    let recurringId: string | undefined;
+    let recurringFrequency: RecurringFrequency | undefined;
 
     if (editingBill) {
+      recurringId = formData.isRecurring ? (editingBill.recurringId || `recurring_${Date.now()}`) : undefined;
+      recurringFrequency = formData.isRecurring ? formData.recurringFrequency : undefined;
       await updateBill(editingBill.id, {
         ...billData,
         recurringId,
         recurringFrequency,
       });
     } else {
+      recurringId = formData.isRecurring ? `recurring_${Date.now()}` : undefined;
+      recurringFrequency = formData.isRecurring ? formData.recurringFrequency : undefined;
       await addBill({
         ...billData,
         recurringId,
@@ -285,20 +291,23 @@ const BillWindow: React.FC = () => {
             {!bill.isPaid && (
               <button
                 onClick={() => handleMarkPaid(bill)}
-                className="btn btn-success btn-sm"
+                disabled={!canEdit(bill.ledgerId)}
+                className={`btn btn-success btn-sm ${!canEdit(bill.ledgerId) ? 'opacity-50 cursor-not-allowed' : ''}`}
               >
                 标记已付
               </button>
             )}
             <button
               onClick={() => openModal(bill)}
-              className="btn btn-secondary btn-sm"
+              disabled={!canEdit(bill.ledgerId)}
+              className={`btn btn-secondary btn-sm ${!canEdit(bill.ledgerId) ? 'opacity-50 cursor-not-allowed' : ''}`}
             >
               编辑
             </button>
             <button
               onClick={() => handleDelete(bill.id)}
-              className="btn btn-danger btn-sm"
+              disabled={!canDelete(bill.ledgerId)}
+              className={`btn btn-danger btn-sm ${!canDelete(bill.ledgerId) ? 'opacity-50 cursor-not-allowed' : ''}`}
             >
               删除
             </button>
@@ -336,7 +345,8 @@ const BillWindow: React.FC = () => {
           </div>
           <button
             onClick={() => openModal()}
-            className="btn btn-primary"
+            disabled={!canEdit(selectedLedgerId === 'all' ? (ledgers[0]?.id || '') : selectedLedgerId)}
+            className={`btn btn-primary ${!canEdit(selectedLedgerId === 'all' ? (ledgers[0]?.id || '') : selectedLedgerId) ? 'opacity-50 cursor-not-allowed' : ''}`}
           >
             ➕ 添加账单
           </button>

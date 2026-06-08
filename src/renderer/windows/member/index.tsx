@@ -59,8 +59,16 @@ const MemberWindow: React.FC = () => {
   const [formData, setFormData] = useState<MemberFormData>(initialFormData);
   const [isPermissionModalOpen, setIsPermissionModalOpen] = useState(false);
   const [permissionModalData, setPermissionModalData] = useState<PermissionModalData | null>(null);
-  const [inviteLink, setInviteLink] = useState<string>('');
-  const [showInviteLink, setShowInviteLink] = useState(false);
+  const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
+  const [inviteFormData, setInviteFormData] = useState({
+    name: '',
+    email: '',
+    role: 'member' as MemberRole,
+    defaultView: true,
+    defaultEdit: false,
+    defaultDelete: false,
+    defaultManage: false,
+  });
 
   useEffect(() => {
     useStore.getState().init();
@@ -152,20 +160,59 @@ const MemberWindow: React.FC = () => {
     }
   };
 
-  const handleGenerateInviteLink = () => {
-    const token = Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
-    const link = `${window.location.origin}/invite?token=${token}&ledgerId=${selectedLedgerId === 'all' ? '' : selectedLedgerId}`;
-    setInviteLink(link);
-    setShowInviteLink(true);
+  const openInviteModal = () => {
+    setInviteFormData({
+      name: '',
+      email: '',
+      role: 'member',
+      defaultView: true,
+      defaultEdit: false,
+      defaultDelete: false,
+      defaultManage: false,
+    });
+    setIsInviteModalOpen(true);
   };
 
-  const handleCopyInviteLink = async () => {
-    try {
-      await navigator.clipboard.writeText(inviteLink);
-      alert('邀请链接已复制到剪贴板！');
-    } catch {
-      alert('复制失败，请手动复制');
+  const closeInviteModal = () => {
+    setIsInviteModalOpen(false);
+  };
+
+  const handleInviteSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    
+    const targetLedgerIds = selectedLedgerId !== 'all' 
+      ? [selectedLedgerId] 
+      : ledgers.filter(l => l.type === 'shared').map(l => l.id);
+    
+    const permissions = targetLedgerIds.map(ledgerId => ({
+      ledgerId,
+      canView: inviteFormData.defaultView,
+      canEdit: inviteFormData.defaultEdit || inviteFormData.role === 'admin',
+      canDelete: inviteFormData.defaultDelete || inviteFormData.role === 'admin',
+      canManageMembers: inviteFormData.defaultManage || inviteFormData.role === 'admin',
+    }));
+
+    if (inviteFormData.role === 'admin') {
+      permissions.push({
+        ledgerId: '*',
+        canView: true,
+        canEdit: true,
+        canDelete: true,
+        canManageMembers: true,
+      });
     }
+
+    await addMember({
+      name: inviteFormData.name,
+      email: inviteFormData.email,
+      role: inviteFormData.role,
+      permissions,
+      isActive: true,
+    });
+
+    await useStore.getState().refreshAll();
+    closeInviteModal();
+    alert(`已邀请成员 ${inviteFormData.name}(${inviteFormData.email})！`);
   };
 
   const openPermissionModal = (member: Member) => {
@@ -213,6 +260,7 @@ const MemberWindow: React.FC = () => {
     if (!permissionModalData) return;
     
     await updateMemberPermissions(permissionModalData.memberId, permissionModalData.permissions);
+    await useStore.getState().refreshAll();
     closePermissionModal();
   };
 
@@ -272,12 +320,16 @@ const MemberWindow: React.FC = () => {
               {ledgers.map(ledger => {
                 if (!ledger.memberIds.includes(member.id)) return null;
                 const perm = getLedgerPermission(member.permissions, ledger.id);
+                const titleText = perm 
+                  ? `查看: ${perm.canView ? '是' : '否'} | 编辑: ${perm.canEdit ? '是' : '否'} | 删除: ${perm.canDelete ? '是' : '否'} | 管理成员: ${perm.canManageMembers ? '是' : '否'}`
+                  : '';
                 return (
-                  <span key={ledger.id} className="badge bg-gray-100 text-gray-600">
+                  <span key={ledger.id} className="badge bg-gray-100 text-gray-600" title={titleText}>
                     {ledger.icon} {ledger.name}
-                    {perm?.canEdit && <span className="ml-1 text-blue-500">✏️</span>}
-                    {perm?.canDelete && <span className="ml-1 text-red-500">🗑️</span>}
-                    {perm?.canManageMembers && <span className="ml-1 text-purple-500">👥</span>}
+                    {perm?.canView && <span className="ml-1 text-green-600" title="查看">👁️</span>}
+                    {perm?.canEdit && <span className="ml-1 text-blue-500" title="编辑">✏️</span>}
+                    {perm?.canDelete && <span className="ml-1 text-red-500" title="删除">🗑️</span>}
+                    {perm?.canManageMembers && <span className="ml-1 text-purple-500" title="管理成员">👥</span>}
                   </span>
                 );
               })}
@@ -331,7 +383,7 @@ const MemberWindow: React.FC = () => {
           </div>
           <div className="flex gap-3">
             <button
-              onClick={handleGenerateInviteLink}
+              onClick={openInviteModal}
               className="btn btn-secondary"
             >
               🔗 邀请成员
@@ -345,28 +397,126 @@ const MemberWindow: React.FC = () => {
           </div>
         </div>
 
-        {showInviteLink && (
-          <div className="card mb-6 bg-blue-50 border-blue-200">
-            <div className="flex items-center justify-between gap-4">
-              <div className="flex-1">
-                <p className="text-sm font-medium text-blue-800 mb-1">邀请链接</p>
-                <p className="text-sm text-blue-600 break-all font-mono">{inviteLink}</p>
-                <p className="text-xs text-blue-500 mt-1">链接有效期为24小时，请妥善保管</p>
+        {isInviteModalOpen && (
+          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+            <div className="bg-white rounded-xl w-full max-w-lg mx-4 max-h-[90vh] overflow-y-auto">
+              <div className="p-6 border-b border-gray-100">
+                <h3 className="text-xl font-semibold text-gray-800">
+                  🔗 邀请成员
+                </h3>
               </div>
-              <div className="flex gap-2 flex-shrink-0">
-                <button
-                  onClick={handleCopyInviteLink}
-                  className="btn btn-primary btn-sm"
-                >
-                  📋 复制链接
-                </button>
-                <button
-                  onClick={() => setShowInviteLink(false)}
-                  className="btn btn-secondary btn-sm"
-                >
-                  关闭
-                </button>
-              </div>
+              <form onSubmit={handleInviteSubmit} className="p-6 space-y-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    姓名
+                  </label>
+                  <input
+                    type="text"
+                    value={inviteFormData.name}
+                    onChange={e => setInviteFormData(prev => ({ ...prev, name: e.target.value }))}
+                    className="input"
+                    placeholder="请输入被邀请人姓名"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    邮箱
+                  </label>
+                  <input
+                    type="email"
+                    value={inviteFormData.email}
+                    onChange={e => setInviteFormData(prev => ({ ...prev, email: e.target.value }))}
+                    className="input"
+                    placeholder="请输入被邀请人邮箱"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    角色
+                  </label>
+                  <select
+                    value={inviteFormData.role}
+                    onChange={e => setInviteFormData(prev => ({ ...prev, role: e.target.value as MemberRole }))}
+                    className="input"
+                  >
+                    <option value="member">普通成员</option>
+                    <option value="admin">管理员</option>
+                  </select>
+                </div>
+
+                {inviteFormData.role === 'member' && (
+                  <div className="border-t pt-4">
+                    <h4 className="text-sm font-medium text-gray-700 mb-3">默认权限（{selectedLedgerId !== 'all' ? '当前账本' : '所有共享账本'}）</h4>
+                    <div className="space-y-3">
+                      <label className="flex items-center gap-3">
+                        <input
+                          type="checkbox"
+                          checked={inviteFormData.defaultView}
+                          onChange={e => setInviteFormData(prev => ({ ...prev, defaultView: e.target.checked }))}
+                          className="w-4 h-4 text-primary-600 rounded"
+                        />
+                        <div>
+                          <span className="text-sm font-medium text-gray-700">👁️ 查看</span>
+                          <p className="text-xs text-gray-500">可以查看账本内容</p>
+                        </div>
+                      </label>
+                      <label className="flex items-center gap-3">
+                        <input
+                          type="checkbox"
+                          checked={inviteFormData.defaultEdit}
+                          onChange={e => setInviteFormData(prev => ({ ...prev, defaultEdit: e.target.checked }))}
+                          className="w-4 h-4 text-primary-600 rounded"
+                        />
+                        <div>
+                          <span className="text-sm font-medium text-gray-700">✏️ 编辑</span>
+                          <p className="text-xs text-gray-500">可以新增和编辑记录</p>
+                        </div>
+                      </label>
+                      <label className="flex items-center gap-3">
+                        <input
+                          type="checkbox"
+                          checked={inviteFormData.defaultDelete}
+                          onChange={e => setInviteFormData(prev => ({ ...prev, defaultDelete: e.target.checked }))}
+                          className="w-4 h-4 text-primary-600 rounded"
+                        />
+                        <div>
+                          <span className="text-sm font-medium text-gray-700">🗑️ 删除</span>
+                          <p className="text-xs text-gray-500">可以删除记录</p>
+                        </div>
+                      </label>
+                      <label className="flex items-center gap-3">
+                        <input
+                          type="checkbox"
+                          checked={inviteFormData.defaultManage}
+                          onChange={e => setInviteFormData(prev => ({ ...prev, defaultManage: e.target.checked }))}
+                          className="w-4 h-4 text-primary-600 rounded"
+                        />
+                        <div>
+                          <span className="text-sm font-medium text-gray-700">👥 管理成员</span>
+                          <p className="text-xs text-gray-500">可以邀请和管理其他成员</p>
+                        </div>
+                      </label>
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex justify-end gap-3 pt-4 border-t border-gray-100">
+                  <button
+                    type="button"
+                    onClick={closeInviteModal}
+                    className="btn btn-secondary"
+                  >
+                    取消
+                  </button>
+                  <button type="submit" className="btn btn-primary">
+                    ✅ 发送邀请
+                  </button>
+                </div>
+              </form>
             </div>
           </div>
         )}
