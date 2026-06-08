@@ -127,6 +127,7 @@ export interface Bill {
   isPaid: boolean;
   paidDate?: string;
   paidAmount?: number;
+  paidTransactionId?: string;
   recurringId?: string;
   recurringFrequency?: 'daily' | 'weekly' | 'monthly' | 'yearly';
   note?: string;

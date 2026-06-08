@@ -63,6 +63,40 @@ function closeAllWindows() {
   windows.clear();
 }
 
+function revertTx(tx: Transaction, db: Database) {
+  const account = db.accounts.find(a => a.id === tx.accountId);
+  if (account) {
+    if (tx.type === 'income') {
+      account.balance -= tx.amount;
+    } else if (tx.type === 'expense') {
+      account.balance += tx.amount;
+    } else if (tx.type === 'transfer' && tx.toAccountId) {
+      const toAccount = db.accounts.find(a => a.id === tx.toAccountId);
+      if (toAccount) {
+        account.balance += tx.amount;
+        toAccount.balance -= tx.amount;
+      }
+    }
+  }
+}
+
+function applyTx(tx: Transaction, db: Database) {
+  const account = db.accounts.find(a => a.id === tx.accountId);
+  if (account) {
+    if (tx.type === 'income') {
+      account.balance += tx.amount;
+    } else if (tx.type === 'expense') {
+      account.balance -= tx.amount;
+    } else if (tx.type === 'transfer' && tx.toAccountId) {
+      const toAccount = db.accounts.find(a => a.id === tx.toAccountId);
+      if (toAccount) {
+        account.balance -= tx.amount;
+        toAccount.balance += tx.amount;
+      }
+    }
+  }
+}
+
 const DATA_DIR = path.join(app.getPath('userData'), 'data');
 const DB_FILE = path.join(DATA_DIR, 'app-data.json');
 
@@ -370,42 +404,8 @@ ipcMain.handle('db:transactions:update', (_, id: string, updates: Partial<Transa
   const oldTx = db.transactions[index];
   const newTx = { ...oldTx, ...updates, updatedAt: new Date().toISOString() };
 
-  function revertTx(tx: Transaction) {
-    const account = db.accounts.find(a => a.id === tx.accountId);
-    if (account) {
-      if (tx.type === 'income') {
-        account.balance -= tx.amount;
-      } else if (tx.type === 'expense') {
-        account.balance += tx.amount;
-      } else if (tx.type === 'transfer' && tx.toAccountId) {
-        const toAccount = db.accounts.find(a => a.id === tx.toAccountId);
-        if (toAccount) {
-          account.balance += tx.amount;
-          toAccount.balance -= tx.amount;
-        }
-      }
-    }
-  }
-
-  function applyTx(tx: Transaction) {
-    const account = db.accounts.find(a => a.id === tx.accountId);
-    if (account) {
-      if (tx.type === 'income') {
-        account.balance += tx.amount;
-      } else if (tx.type === 'expense') {
-        account.balance -= tx.amount;
-      } else if (tx.type === 'transfer' && tx.toAccountId) {
-        const toAccount = db.accounts.find(a => a.id === tx.toAccountId);
-        if (toAccount) {
-          account.balance -= tx.amount;
-          toAccount.balance += tx.amount;
-        }
-      }
-    }
-  }
-
-  revertTx(oldTx);
-  applyTx(newTx);
+  revertTx(oldTx, db);
+  applyTx(newTx, db);
 
   db.transactions[index] = newTx;
   saveDatabase();
@@ -465,12 +465,70 @@ ipcMain.handle('db:bills:create', (_, bill: Omit<Bill, 'id' | 'createdAt'>) => {
 ipcMain.handle('db:bills:update', (_, id: string, updates: Partial<Bill>) => {
   const index = db.bills.findIndex(b => b.id === id);
   if (index > -1) {
-    db.bills[index] = { ...db.bills[index], ...updates };
+    const oldBill = db.bills[index];
+    
+    if (oldBill.isPaid && oldBill.paidTransactionId && 
+        (updates.amount !== undefined || updates.accountId !== undefined)) {
+      const oldTx = db.transactions.find(t => t.id === oldBill.paidTransactionId);
+      if (oldTx) {
+        revertTx(oldTx, db);
+        db.transactions = db.transactions.filter(t => t.id !== oldTx.id);
+      }
+      
+      const newAccountId = updates.accountId !== undefined ? updates.accountId : oldBill.accountId;
+      const newAmount = updates.amount !== undefined ? updates.amount : oldBill.amount;
+      
+      if (newAccountId && newAmount > 0) {
+        const newTx: Transaction = {
+          ...oldTx!,
+          id: generateId('tx'),
+          amount: newAmount,
+          accountId: newAccountId,
+          updatedAt: new Date().toISOString(),
+        };
+        applyTx(newTx, db);
+        db.transactions.push(newTx);
+        updates.paidTransactionId = newTx.id;
+        updates.paidAmount = newAmount;
+      } else {
+        updates.paidTransactionId = undefined;
+        updates.paidAmount = undefined;
+      }
+    }
+    
+    db.bills[index] = { ...oldBill, ...updates };
+    
+    if (oldBill.recurringId && !updates.isPaid) {
+      const syncFields: Partial<Bill> = {};
+      if (updates.amount !== undefined) syncFields.amount = updates.amount;
+      if (updates.accountId !== undefined) syncFields.accountId = updates.accountId;
+      if (updates.dueDate !== undefined) syncFields.dueDate = updates.dueDate;
+      if (updates.recurringFrequency !== undefined) syncFields.recurringFrequency = updates.recurringFrequency;
+      
+      if (Object.keys(syncFields).length > 0) {
+        db.bills.forEach((bill, i) => {
+          if (bill.recurringId === oldBill.recurringId && 
+              bill.id !== id && 
+              !bill.isPaid) {
+            db.bills[i] = { ...bill, ...syncFields };
+          }
+        });
+      }
+    }
+    
     saveDatabase();
   }
   return db.bills[index];
 });
 ipcMain.handle('db:bills:delete', (_, id: string) => {
+  const bill = db.bills.find(b => b.id === id);
+  if (bill && bill.isPaid && bill.paidTransactionId) {
+    const oldTx = db.transactions.find(t => t.id === bill.paidTransactionId);
+    if (oldTx) {
+      revertTx(oldTx, db);
+      db.transactions = db.transactions.filter(t => t.id !== oldTx.id);
+    }
+  }
   db.bills = db.bills.filter(b => b.id !== id);
   saveDatabase();
   return true;

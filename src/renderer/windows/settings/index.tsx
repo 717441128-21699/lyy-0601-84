@@ -15,14 +15,23 @@ const SettingsWindow: React.FC = () => {
     ledgers,
     members,
     currentMember,
+    selectedLedgerId,
     updateSettings,
     addCategory,
     updateCategory,
     deleteCategory,
     addLedger,
     updateLedger,
-    getMemberById
+    getMemberById,
+    canEdit,
+    canDelete,
+    canManageMembers,
   } = useStore();
+
+  const effectiveLedgerId = selectedLedgerId === 'all' ? (ledgers[0]?.id || '') : selectedLedgerId;
+  const canEditCurrent = canEdit(effectiveLedgerId);
+  const canDeleteCurrent = canDelete(effectiveLedgerId);
+  const canManageCurrent = canManageMembers(effectiveLedgerId);
 
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
   const [showCategoryModal, setShowCategoryModal] = useState(false);
@@ -328,7 +337,9 @@ const SettingsWindow: React.FC = () => {
                     setEditingCategory(null);
                     setShowCategoryModal(true);
                   }}
-                  className="btn btn-primary btn-sm"
+                  className={`btn btn-primary btn-sm ${!canEditCurrent ? 'opacity-50 cursor-not-allowed' : ''}`}
+                  disabled={!canEditCurrent}
+                  title={!canEditCurrent ? '没有编辑权限' : ''}
                 >
                   ➕ 添加分类
                 </button>
@@ -386,15 +397,17 @@ const SettingsWindow: React.FC = () => {
                               setEditingCategory(category);
                               setShowCategoryModal(true);
                             }}
-                            className="p-1.5 hover:bg-white rounded text-gray-500 hover:text-primary-600"
-                            title="编辑"
+                            className={`p-1.5 hover:bg-white rounded text-gray-500 hover:text-primary-600 ${!canEditCurrent ? 'opacity-50 cursor-not-allowed' : ''}`}
+                            disabled={!canEditCurrent}
+                            title={canEditCurrent ? '编辑' : '没有编辑权限'}
                           >
                             ✏️
                           </button>
                           <button
                             onClick={() => handleDeleteCategory(category.id)}
-                            className="p-1.5 hover:bg-white rounded text-gray-500 hover:text-red-600"
-                            title="删除"
+                            className={`p-1.5 hover:bg-white rounded text-gray-500 hover:text-red-600 ${!canDeleteCurrent ? 'opacity-50 cursor-not-allowed' : ''}`}
+                            disabled={!canDeleteCurrent}
+                            title={canDeleteCurrent ? '删除' : '没有删除权限'}
                           >
                             🗑️
                           </button>
@@ -416,7 +429,9 @@ const SettingsWindow: React.FC = () => {
                     setEditingLedger(null);
                     setShowLedgerModal(true);
                   }}
-                  className="btn btn-primary btn-sm"
+                  className={`btn btn-primary btn-sm ${!canEditCurrent ? 'opacity-50 cursor-not-allowed' : ''}`}
+                  disabled={!canEditCurrent}
+                  title={!canEditCurrent ? '没有编辑权限' : ''}
                 >
                   ➕ 添加账本
                 </button>
@@ -464,13 +479,17 @@ const SettingsWindow: React.FC = () => {
                             setEditingLedger(ledger);
                             setShowLedgerModal(true);
                           }}
-                          className="btn btn-secondary btn-sm"
+                          className={`btn btn-secondary btn-sm ${!canEdit(ledger.id) ? 'opacity-50 cursor-not-allowed' : ''}`}
+                          disabled={!canEdit(ledger.id)}
+                          title={canEdit(ledger.id) ? '编辑' : '没有编辑权限'}
                         >
                           ✏️ 编辑
                         </button>
                         <button
                           onClick={() => handleArchiveLedger(ledger.id, ledger.isArchived)}
-                          className={`btn btn-sm ${ledger.isArchived ? 'btn-success' : 'btn-secondary'}`}
+                          className={`btn btn-sm ${ledger.isArchived ? 'btn-success' : 'btn-secondary'} ${!canManageMembers(ledger.id) ? 'opacity-50 cursor-not-allowed' : ''}`}
+                          disabled={!canManageMembers(ledger.id)}
+                          title={canManageMembers(ledger.id) ? (ledger.isArchived ? '恢复' : '归档') : '没有管理权限'}
                         >
                           {ledger.isArchived ? '↩️ 恢复' : '📦 归档'}
                         </button>
@@ -492,7 +511,12 @@ const SettingsWindow: React.FC = () => {
                       <h3 className="font-medium text-gray-800">创建备份</h3>
                       <p className="text-sm text-gray-500">将所有数据导出为备份文件</p>
                     </div>
-                    <button onClick={handleBackup} className="btn btn-primary">
+                    <button 
+                      onClick={handleBackup} 
+                      className={`btn btn-primary ${!canManageCurrent ? 'opacity-50 cursor-not-allowed' : ''}`}
+                      disabled={!canManageCurrent}
+                      title={canManageCurrent ? '' : '没有管理权限'}
+                    >
                       📦 创建备份
                     </button>
                   </div>
@@ -501,7 +525,12 @@ const SettingsWindow: React.FC = () => {
                       <h3 className="font-medium text-gray-800">恢复备份</h3>
                       <p className="text-sm text-gray-500">从备份文件恢复数据（将覆盖当前数据）</p>
                     </div>
-                    <button onClick={handleRestore} className="btn btn-secondary">
+                    <button 
+                      onClick={handleRestore} 
+                      className={`btn btn-secondary ${!canManageCurrent ? 'opacity-50 cursor-not-allowed' : ''}`}
+                      disabled={!canManageCurrent}
+                      title={canManageCurrent ? '' : '没有管理权限'}
+                    >
                       ↩️ 恢复备份
                     </button>
                   </div>
@@ -515,7 +544,12 @@ const SettingsWindow: React.FC = () => {
                     <h3 className="font-medium text-gray-800">导出全部数据</h3>
                     <p className="text-sm text-gray-500">导出所有数据为 JSON 格式文件</p>
                   </div>
-                  <button onClick={handleExportAllData} className="btn btn-success">
+                  <button 
+                    onClick={handleExportAllData} 
+                    className={`btn btn-success ${!canManageCurrent ? 'opacity-50 cursor-not-allowed' : ''}`}
+                    disabled={!canManageCurrent}
+                    title={canManageCurrent ? '' : '没有管理权限'}
+                  >
                     📄 导出 JSON
                   </button>
                 </div>
@@ -537,7 +571,9 @@ const SettingsWindow: React.FC = () => {
                         alert('此功能请谨慎使用');
                       }
                     }}
-                    className="btn btn-danger"
+                    className={`btn btn-danger ${!canManageCurrent ? 'opacity-50 cursor-not-allowed' : ''}`}
+                    disabled={!canManageCurrent}
+                    title={canManageCurrent ? '' : '没有管理权限'}
                   >
                     🗑️ 清除所有数据
                   </button>

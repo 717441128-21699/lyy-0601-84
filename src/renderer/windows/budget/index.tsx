@@ -39,6 +39,7 @@ const BudgetWindow: React.FC = () => {
     memberIds: [] as string[],
     ledgerId: '',
     startDate: new Date().toISOString().split('T')[0],
+    endDate: new Date().toISOString().split('T')[0],
     isRollOver: false,
     notifyThreshold: 80,
   });
@@ -63,6 +64,9 @@ const BudgetWindow: React.FC = () => {
 
   const openAddModal = () => {
     setEditingBudget(null);
+    const today = new Date().toISOString().split('T')[0];
+    const nextMonth = new Date();
+    nextMonth.setMonth(nextMonth.getMonth() + 1);
     setFormData({
       name: '',
       amount: 0,
@@ -70,7 +74,8 @@ const BudgetWindow: React.FC = () => {
       categoryIds: [],
       memberIds: [],
       ledgerId: selectedLedgerId !== 'all' ? selectedLedgerId : ledgers[0]?.id || '',
-      startDate: new Date().toISOString().split('T')[0],
+      startDate: today,
+      endDate: nextMonth.toISOString().split('T')[0],
       isRollOver: false,
       notifyThreshold: 80,
     });
@@ -87,6 +92,7 @@ const BudgetWindow: React.FC = () => {
       memberIds: budget.memberIds,
       ledgerId: budget.ledgerId,
       startDate: budget.startDate,
+      endDate: budget.endDate || new Date().toISOString().split('T')[0],
       isRollOver: budget.isRollOver,
       notifyThreshold: budget.notifyThreshold,
     });
@@ -353,15 +359,30 @@ const BudgetWindow: React.FC = () => {
                 </div>
               </div>
 
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">开始日期</label>
-                <input
-                  type="date"
-                  value={formData.startDate}
-                  onChange={e => setFormData(prev => ({ ...prev, startDate: e.target.value }))}
-                  className="input"
-                />
-              </div>
+              {formData.period === 'custom' && (
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">开始日期</label>
+                    <input
+                      type="date"
+                      value={formData.startDate}
+                      onChange={e => setFormData(prev => ({ ...prev, startDate: e.target.value }))}
+                      className="input"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">结束日期</label>
+                    <input
+                      type="date"
+                      value={formData.endDate}
+                      onChange={e => setFormData(prev => ({ ...prev, endDate: e.target.value }))}
+                      className="input"
+                      required
+                    />
+                  </div>
+                </div>
+              )}
 
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">所属账本</label>

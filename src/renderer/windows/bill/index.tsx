@@ -151,6 +151,8 @@ const BillWindow: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
+    const isEditingPaidBill = editingBill?.isPaid;
+    
     const billData = {
       name: formData.name,
       amount: parseFloat(formData.amount),
@@ -158,7 +160,9 @@ const BillWindow: React.FC = () => {
       categoryId: formData.categoryId,
       accountId: formData.accountId || undefined,
       ledgerId: formData.ledgerId,
-      isPaid: false,
+      isPaid: isEditingPaidBill ? true : false,
+      paidDate: isEditingPaidBill ? editingBill!.paidDate : undefined,
+      paidAmount: isEditingPaidBill ? parseFloat(formData.amount) : undefined,
       note: formData.note || undefined,
     };
 
@@ -168,11 +172,16 @@ const BillWindow: React.FC = () => {
     if (editingBill) {
       recurringId = formData.isRecurring ? (editingBill.recurringId || `recurring_${Date.now()}`) : undefined;
       recurringFrequency = formData.isRecurring ? formData.recurringFrequency : undefined;
-      await updateBill(editingBill.id, {
+      const updates: Partial<Bill> = {
         ...billData,
         recurringId,
         recurringFrequency,
-      });
+      };
+      if (!formData.isRecurring) {
+        updates.recurringId = undefined;
+        updates.recurringFrequency = undefined;
+      }
+      await updateBill(editingBill.id, updates);
     } else {
       recurringId = formData.isRecurring ? `recurring_${Date.now()}` : undefined;
       recurringFrequency = formData.isRecurring ? formData.recurringFrequency : undefined;
@@ -187,15 +196,11 @@ const BillWindow: React.FC = () => {
   };
 
   const handleMarkPaid = async (bill: Bill) => {
-    await updateBill(bill.id, {
-      isPaid: true,
-      paidDate: formatDate(new Date()),
-      paidAmount: bill.amount,
-    });
-
+    let paidTransactionId: string | undefined;
+    
     if (bill.accountId) {
       const currentMember = useStore.getState().currentMember;
-      await useStore.getState().addTransaction({
+      const newTx = await useStore.getState().addTransaction({
         type: 'expense',
         amount: bill.amount,
         categoryId: bill.categoryId,
@@ -207,7 +212,15 @@ const BillWindow: React.FC = () => {
         isSplit: false,
         tags: ['账单', '自动记录'],
       });
+      paidTransactionId = newTx?.id;
     }
+
+    await updateBill(bill.id, {
+      isPaid: true,
+      paidDate: formatDate(new Date()),
+      paidAmount: bill.amount,
+      paidTransactionId,
+    });
 
     if (bill.recurringId && bill.recurringFrequency) {
       const nextDueDate = calculateNextDueDate(bill.dueDate, bill.recurringFrequency);
